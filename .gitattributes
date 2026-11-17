@@ -1,0 +1,8 @@
+# Fins de ligne identiques sous Windows et Linux
+* text=auto eol=lf
+
+# Fichiers binaires : ne pas modifier
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.pdf binary
