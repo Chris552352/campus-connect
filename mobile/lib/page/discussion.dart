@@ -39,6 +39,7 @@ class _ConversationPageState extends State<ConversationPage> {
 
     // Clear the input field.
     _messageController.clear();
+    _scrollToBottom();
   }
 
   //simulate receiving a message from the contact after sending a message
@@ -87,7 +88,7 @@ void _scrollToBottom() {
           // Displays the messages.
           Expanded(
             child: ListView.builder(
-              controller: ScrollController(),
+              controller: _scrollController,
               itemCount: _messages.length,
               itemBuilder: (context, index) {
                 final message = _messages[index];
@@ -167,6 +168,8 @@ void _scrollToBottom() {
   @override
   void dispose() {
     _messageController.dispose();
+    _scrollController.dispose();
+
     super.dispose();
   }
 }
