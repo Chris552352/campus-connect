@@ -1,10 +1,9 @@
-
-import 'package:material_ui/material_ui.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:flutter/material.dart';
 import 'dart:io';
+import 'package:image_picker/image_picker.dart';
+import 'package:share_plus/share_plus.dart';
 
-
-// when the user selects an image from the gallery.
+// Homepage displays the posts shared on Campus Connect.
 class Homepage extends StatefulWidget {
   const Homepage({super.key});
 
@@ -13,262 +12,364 @@ class Homepage extends StatefulWidget {
 }
 
 class _HomepageState extends State<Homepage> {
-  // It is null when no image has been selected.
-  File? selectedImage;
 
-  // Function to open the phone gallery and select an image.
+  // This controller reads the text entered in the comment field.
+  final TextEditingController _commentController =
+      TextEditingController();
+
+  // Stores the comments added by the user.
+  final List<String> _comments = [];
+
+  // Keeps the image selected from the phone gallery.
+  File? _selectedImage;
+
+  // Tracks whether the current post has been liked.
+  bool _isLiked = false;
+
+  // Controls the visibility of the comment section.
+  bool _showComments = false;
+
+  // Stores the number of likes on the post.
+  int _likeCount = 0;
+
+
+  // Opens the phone gallery and lets the user select an image.
   Future<void> _pickImage() async {
+    final ImagePicker picker = ImagePicker();
 
-    // Create an ImagePicker object.
-    final picker = ImagePicker();
-
-    // Open the gallery and allow the user to select an image.
-    final pickedFile = await picker.pickImage(
+    final XFile? image = await picker.pickImage(
       source: ImageSource.gallery,
     );
 
-    // Check whether the user selected an image.
-    if (pickedFile != null) {
-
-      // setState tells Flutter that the interface must be updated.
+    // Updates the page when an image has been selected.
+    if (image != null && mounted) {
       setState(() {
-        selectedImage = File(pickedFile.path);
+        _selectedImage = File(image.path);
       });
-
-    } else {
-      // This message appears if the user cancels image selection.
-      print('No image selected.');
     }
   }
 
+
+  // Changes the like status and updates the like counter.
+  void _toggleLike() {
+    setState(() {
+      _isLiked = !_isLiked;
+
+      // Adds one like when the user likes the post.
+      // Removes one like when the user unlikes it.
+      if (_isLiked) {
+        _likeCount++;
+      } else {
+        _likeCount--;
+      }
+    });
+  }
+
+
+  // Gets the comment, checks that it is not empty,
+  // then adds it to the comments list.
+  void _addComment() {
+    final String comment = _commentController.text.trim();
+
+    if (comment.isEmpty) return;
+
+    setState(() {
+      _comments.add(comment);
+
+      // Clears the text field after submitting the comment.
+      _commentController.clear();
+    });
+  }
+
+
+  // Shares the post using the sharing options available on the phone.
+  Future<void> _sharePost() async {
+    const String postText =
+        "Check out this post on Campus Connect!\n\n"
+        "Welcome to Campus Connect! "
+        "Let's stay connected and share our campus experiences.";
+
+    // Creates the information that will be shared.
+    final ShareParams params = ShareParams(
+      title: 'Campus Connect',
+      text: postText,
+
+      // Adds the selected image if one is available.
+      files: _selectedImage == null
+          ? null
+          : [XFile(_selectedImage!.path)],
+    );
+
+    // Opens the phone's sharing menu.
+    await SharePlus.instance.share(params);
+  }
+
+
+  // Releases the controller when this page is no longer used.
+  @override
+  void dispose() {
+    _commentController.dispose();
+    super.dispose();
+  }
+
+
+  // Builds the homepage interface.
   @override
   Widget build(BuildContext context) {
-
-    // Scaffold provides the main structure of the screen.
     return Scaffold(
 
-      // AppBar is the top navigation bar.
+      // Top bar of the homepage.
       appBar: AppBar(
         title: const Text(
           'Campus Connect',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
 
-        // Buttons displayed on the right side of the AppBar.
+        // Search and additional options.
         actions: [
           IconButton(
+            onPressed: () {},
             icon: const Icon(Icons.search),
-            onPressed: () {
-              // Search functionality will be added later.
-            },
           ),
-
           IconButton(
+            onPressed: () {},
             icon: const Icon(Icons.more_vert),
-            onPressed: () {
-             
-            },
           ),
         ],
       ),
 
-      // ListView allows the page to scroll vertically.
+      // Displays the content of the homepage.
       body: ListView(
         children: [
 
-          // SECTION 1: Create a new publication.
+          // Area where the user can start creating a post.
           Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Card(
-              child: ListTile(
-
-                // User profile picture.
-                leading: const CircleAvatar(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                const CircleAvatar(
                   child: Icon(Icons.person),
                 ),
 
-                // Text displayed in the publication input area.
-                title: const Text("What's on your mind?"),
+                const SizedBox(width: 10),
 
-                // Image button: opens the phone gallery.
-                trailing: IconButton(
-                  icon: const Icon(
-                    Icons.image,
-                    color: Colors.green,
-                  ),
-                  onPressed: _pickImage,
-                ),
-              ),
-            ),
-          ),
-
-          // Divider separates the publication area from posts.
-          const Divider(
-            thickness: 8,
-            color: Colors.black12,
-          ),
-
-          // SECTION 2: Display a publication.
-          Card(
-            margin: const EdgeInsets.all(12),
-
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-
-                // Publication header: profile and publication date.
-                Padding(
-                  padding: const EdgeInsets.all(12.0),
-                  child: Row(
-                    children: [
-
-                      // Profile picture.
-                      const CircleAvatar(
-                        child: Icon(Icons.person),
-                      ),
-
-                      const SizedBox(width: 8),
-
-                      // Name and date of publication.
-                      const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'William',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-
-                          Text(
-                            '2 hours ago',
-                            style: TextStyle(
-                              color: Colors.grey,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Publication text.
-                const Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
+                const Expanded(
                   child: Text(
-                    "Welcome to Campus Connect! Let's stay connected and share our campus experiences.",
-                    style: TextStyle(
-                      fontSize: 14,
-                    ),
+                    "What's on your mind?",
+                    style: TextStyle(fontSize: 16),
                   ),
                 ),
 
-                // SECTION 3: Display the selected image.
-                // If no image is selected, show a placeholder.
-                if (selectedImage != null)
-
-                  // Display the image selected from the gallery.
-                  Image.file(
-                    selectedImage!,
-                    width: double.infinity,
-                    height: 220,
-                    fit: BoxFit.cover,
-                  )
-
-                else
-
-                  // Default image placeholder.
-                  Container(
-                    width: double.infinity,
-                    height: 220,
-                    color: Colors.blueGrey.shade100,
-                    child: const Icon(
-                      Icons.image,
-                      size: 60,
-                      color: Colors.blueGrey,
-                    ),
-                  ),
-
-                // SECTION 4: Publication interaction buttons.
-                const Padding(
-                  padding: EdgeInsets.all(8.0),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-
-                      // Like button.
-                      Row(
-                        children: [
-                          Icon(Icons.thumb_up_alt_outlined),
-                          SizedBox(width: 5),
-                          Text('Like'),
-                        ],
-                      ),
-
-                      // Comment button.
-                      Row(
-                        children: [
-                          Icon(Icons.comment_outlined),
-                          SizedBox(width: 5),
-                          Text('Comment'),
-                        ],
-                      ),
-
-                      // Share button.
-                      Row(
-                        children: [
-                          Icon(Icons.share_outlined),
-                          SizedBox(width: 5),
-                          Text('Share'),
-                        ],
-                      ),
-                    ],
+                // Opens the gallery to add a picture.
+                IconButton(
+                  onPressed: _pickImage,
+                  icon: const Icon(
+                    Icons.image_outlined,
+                    color: Colors.green,
                   ),
                 ),
               ],
             ),
           ),
+
+          const Divider(),
+
+          // Displays a sample publication.
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+
+                // Information about the person who shared the post.
+                Row(
+                  children: [
+                    const CircleAvatar(
+                      child: Icon(Icons.person),
+                    ),
+
+                    const SizedBox(width: 10),
+
+                    const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'William',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          'Just now',
+                          style: TextStyle(
+                            color: Colors.grey,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 15),
+
+                // Text content of the publication.
+                const Text(
+                  "Welcome to Campus Connect! "
+                  "Let's stay connected and share our campus experiences.",
+                  style: TextStyle(fontSize: 15),
+                ),
+
+                const SizedBox(height: 12),
+
+                // Displays the selected image when available.
+                if (_selectedImage != null)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.file(
+                      _selectedImage!,
+                      width: double.infinity,
+                      height: 220,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+
+                const SizedBox(height: 12),
+
+                // Buttons for interacting with the publication.
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+
+                    // Like button and like counter.
+                    InkWell(
+                      onTap: _toggleLike,
+                      child: Row(
+                        children: [
+                          Icon(
+                            _isLiked
+                                ? Icons.favorite
+                                : Icons.favorite_border,
+                            color: _isLiked
+                                ? Colors.red
+                                : Colors.grey,
+                          ),
+                          const SizedBox(width: 5),
+                          Text('Like ($_likeCount)'),
+                        ],
+                      ),
+                    ),
+
+                    // Shows or hides the comments.
+                    InkWell(
+                      onTap: () {
+                        setState(() {
+                          _showComments = !_showComments;
+                        });
+                      },
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.comment_outlined,
+                            color: Colors.grey,
+                          ),
+                          SizedBox(width: 5),
+                          Text('Comment'),
+                        ],
+                      ),
+                    ),
+
+                    // Shares the publication with other applications.
+                    InkWell(
+                      onTap: _sharePost,
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.share_outlined,
+                            color: Colors.grey,
+                          ),
+                          SizedBox(width: 5),
+                          Text('Share'),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+
+                // This section appears only when the comment button is pressed.
+                if (_showComments) ...[
+                  const Divider(height: 25),
+
+                  // Text field used to write a new comment.
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _commentController,
+                          decoration: InputDecoration(
+                            hintText: 'Write a comment...',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            contentPadding:
+                                const EdgeInsets.symmetric(
+                              horizontal: 15,
+                              vertical: 10,
+                            ),
+
+                            // Sends the comment when the icon is pressed.
+                            suffixIcon: IconButton(
+                              onPressed: _addComment,
+                              icon: const Icon(Icons.send),
+                            ),
+                          ),
+
+                          // Also sends the comment when the user presses Enter.
+                          onSubmitted: (_) => _addComment(),
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 10),
+
+                  // Displays all comments added to the post.
+                  ..._comments.map((comment) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const CircleAvatar(
+                            radius: 16,
+                            child: Icon(
+                              Icons.person,
+                              size: 18,
+                            ),
+                          ),
+
+                          const SizedBox(width: 8),
+
+                          // Comment text inside a rounded container.
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: Colors.grey.shade200,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(comment),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+              ],
+            ),
+          ),
         ],
-      ),
-
-      // SECTION 5: Bottom navigation bar.
-      bottomNavigationBar: BottomNavigationBar(
-        type: BottomNavigationBarType.fixed,
-        currentIndex: 0,
-
-        // Navigation items.
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home),
-            label: 'Home',
-          ),
-
-          BottomNavigationBarItem(
-            icon: Icon(Icons.chat),
-            label: 'Chats',
-          ),
-
-          BottomNavigationBarItem(
-            icon: Icon(Icons.call),
-            label: 'Calls',
-          ),
-
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person),
-            label: 'Profile',
-          ),
-        ],
-
-        // Navigation actions will be connected to the other pages later.
-        onTap: (index) {
-          print('Selected tab: $index');
-        },
       ),
     );
   }

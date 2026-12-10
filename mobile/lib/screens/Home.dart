@@ -1,6 +1,6 @@
-import 'package:material_ui/material_ui.dart';
-
+import 'package:flutter/material.dart';
 import '../page/homePage.dart';
+import '../page/chatPage.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -56,7 +56,7 @@ class _HomeScreenState extends State<HomeScreen>
         controller: _tabController,
         children: const [
           Homepage(),
-          Center(child: Text('Chats Page')),
+          ChatPage(), // Replace Center widget with ChatPage
           Center(child: Text('Calls Page')),
           Center(child: Text('Profile Page')),
         ],
