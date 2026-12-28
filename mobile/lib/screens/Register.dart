@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+
+import '../services/api.dart';
+import '../services/chat_socket.dart';
+import '../services/session.dart';
 import 'Home.dart';
 
 // StatefulWidget allows the page to manage states and user interactions
@@ -21,6 +25,7 @@ class _RegisterScreenState extends State<Register> {
   final departmentController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
+  bool _busy = false;
 
   // Function to release all resources used by the controllers
   @override
@@ -32,6 +37,49 @@ class _RegisterScreenState extends State<Register> {
     passwordController.dispose();
     confirmPasswordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _register() async {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final data = await Api.post('/auth/register', {
+        'fullName': fullNameController.text.trim(),
+        'university': universityController.text.trim(),
+        'matricule': matriculeController.text.trim(),
+        'department': departmentController.text.trim(),
+        'password': passwordController.text,
+      }, auth: false);
+      await Session.save(
+        token: data['token'] as String,
+        user: Map<String, dynamic>.from(data['user'] as Map),
+      );
+      ChatSocket.instance.connect();
+      if (!mounted) {
+        return;
+      }
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+      );
+    } on ApiException catch (error) {
+      _showError(error.message);
+    } catch (_) {
+      _showError('Cannot reach the messaging server');
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  void _showError(String message) {
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -198,21 +246,8 @@ class _RegisterScreenState extends State<Register> {
                       SizedBox(
                         width: double.infinity,
                         child: ElevatedButton(
-                          onPressed: () {
-                            if (_formKey.currentState!.validate()) {
-                              Navigator.pushReplacement(
-                                context,
-                                MaterialPageRoute(builder: (context) => const HomeScreen()),
-                              );
-
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Registration successful!')),
-                              );
-                              
-                            }
-                            // Registration functionality will be added later
-                          },
-                          child: const Text('Register'),
+                          onPressed: _busy ? null : _register,
+                          child: Text(_busy ? 'Creating account...' : 'Register'),
                         ),
                       ),
 

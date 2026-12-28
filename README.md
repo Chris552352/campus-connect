@@ -62,12 +62,26 @@ git push -u origin feature/nom-de-la-tache
 ```
 Ensuite, sur GitHub : **Pull request**, relue par un autre membre avant la fusion dans `main`.
 
-### Serveur Node.js (à venir)
+### Serveur Node.js (messagerie)
+PostgreSQL doit déjà tourner (`docker compose up -d`).
+
 ```
 cd server
 npm install
 npm run dev
 ```
+
+L'API écoute sur le port **4000**, sur toutes les interfaces, pour le réseau local du campus.
+Santé : http://localhost:4000/health
+
+Comptes de démonstration (créés au premier démarrage si la table est vide) :
+
+| Matricule | Mot de passe |
+|---|---|
+| A001 | campus123 |
+| L002 | campus123 |
+
+Sur un téléphone, remplace `localhost` dans `mobile/lib/config.dart` par l'adresse IP du PC.
 
 ### Application Flutter (à venir)
 ```

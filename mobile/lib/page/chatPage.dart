@@ -1,6 +1,8 @@
-
 import 'package:flutter/material.dart';
-import '../page/discussion.dart';
+
+import '../services/api.dart';
+import '../services/chat_socket.dart';
+import 'discussion.dart';
 
 // Main widget of the chat page.
 class ChatPage extends StatefulWidget {
@@ -11,62 +13,145 @@ class ChatPage extends StatefulWidget {
 }
 
 class _ChatPageState extends State<ChatPage> {
-
-  // Sample conversations displayed on the chat page.
-  // These data will later come from the database.
-  final List<_Chat> _chats = const [
-    _Chat(
-      name: 'John',
-      message: 'Hey, how are you?',
-      time: '08:30',
-      unreadCount: 2,
-      isOnline: true,
-    ),
-    _Chat(
-      name: 'Sarah',
-      message: 'See you tomorrow!',
-      time: 'Yesterday',
-      unreadCount: 0,
-      isOnline: true,
-    ),
-    _Chat(
-      name: 'Michael',
-      message: 'I sent you the document.',
-      time: 'Yesterday',
-      unreadCount: 1,
-      isOnline: false,
-    ),
-    _Chat(
-      name: 'Emma',
-      message: 'Thank you!',
-      time: 'Monday',
-      unreadCount: 0,
-      isOnline: false,
-    ),
-  ];
-
-  // Controls the search field.
-  final TextEditingController _searchController =
-      TextEditingController();
-
-  // Stores the text entered by the user.
+  final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  List<_Chat> _chats = [];
+  bool _loading = true;
+  String? _error;
 
-  // Returns conversations matching the search.
+  @override
+  void initState() {
+    super.initState();
+    ChatSocket.instance.connect();
+    ChatSocket.instance.addMessageListener(_onIncoming);
+    ChatSocket.instance.addPresenceListener(_onPresence);
+    _loadChats();
+  }
+
+  void _onIncoming(dynamic _) {
+    _loadChats();
+  }
+
+  void _onPresence(dynamic data) {
+    if (data is! Map) {
+      return;
+    }
+    final userId = data['userId'];
+    final online = data['online'] == true;
+    setState(() {
+      _chats = [
+        for (final chat in _chats)
+          if (chat.contactId == userId) chat.copyWith(isOnline: online) else chat,
+      ];
+    });
+  }
+
+  Future<void> _loadChats() async {
+    try {
+      final data = await Api.get('/conversations');
+      final chats = (data as List)
+          .map((item) => _Chat.fromJson(Map<String, dynamic>.from(item as Map)))
+          .toList();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _chats = chats;
+        _loading = false;
+        _error = null;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _loading = false;
+        _error = 'Cannot load conversations';
+      });
+    }
+  }
+
+  Future<void> _startChat() async {
+    try {
+      final data = await Api.get('/users');
+      if (!mounted) {
+        return;
+      }
+      final users = (data as List)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .toList();
+      if (!mounted) {
+        return;
+      }
+      final selected = await showModalBottomSheet<Map<String, dynamic>>(
+        context: context,
+        builder: (context) {
+          if (users.isEmpty) {
+            return const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('No other students are registered yet.'),
+            );
+          }
+          return ListView(
+            children: [
+              const ListTile(title: Text('New conversation')),
+              for (final user in users)
+                ListTile(
+                  title: Text(user['fullName'] as String? ?? ''),
+                  subtitle: Text(user['matricule'] as String? ?? ''),
+                  onTap: () => Navigator.pop(context, user),
+                ),
+            ],
+          );
+        },
+      );
+      if (selected == null) {
+        return;
+      }
+      final created = await Api.post('/conversations', {'userId': selected['id']});
+      if (!mounted) {
+        return;
+      }
+      await _loadChats();
+      if (!mounted) {
+        return;
+      }
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ConversationPage(
+            conversationId: created['id'] as String,
+            contactName: created['contactName'] as String? ?? '',
+          ),
+        ),
+      );
+      _loadChats();
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Cannot start a conversation')),
+      );
+    }
+  }
+
   List<_Chat> get _filteredChats {
     final query = _searchQuery.trim().toLowerCase();
-
     if (query.isEmpty) {
       return _chats;
     }
-
     return _chats.where((chat) {
       return chat.name.toLowerCase().contains(query) ||
           chat.message.toLowerCase().contains(query);
     }).toList();
   }
 
-  // Builds the unread messages counter.
   Widget _buildUnreadBadge(int count) {
     return Container(
       padding: const EdgeInsets.all(5),
@@ -84,24 +169,19 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
-  // Builds one conversation item.
   Widget _buildChatItem(_Chat chat) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(
         horizontal: 16,
         vertical: 5,
       ),
-
-      // Displays the contact's profile picture placeholder.
       leading: Stack(
         children: [
           CircleAvatar(
             radius: 27,
             backgroundColor: Colors.blue.shade100,
             child: Text(
-              chat.name.isEmpty
-                  ? '?'
-                  : chat.name.substring(0, 1),
+              chat.name.isEmpty ? '?' : chat.name.substring(0, 1),
               style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
@@ -109,8 +189,6 @@ class _ChatPageState extends State<ChatPage> {
               ),
             ),
           ),
-
-          // Shows a green dot when the contact is online.
           if (chat.isOnline)
             Positioned(
               right: 0,
@@ -130,36 +208,23 @@ class _ChatPageState extends State<ChatPage> {
             ),
         ],
       ),
-
-      // Displays the contact's name.
       title: Text(
         chat.name,
-        style: const TextStyle(
-          fontWeight: FontWeight.bold,
-        ),
+        style: const TextStyle(fontWeight: FontWeight.bold),
       ),
-
-      // Displays the last message.
       subtitle: Text(
-        chat.message,
+        chat.message.isEmpty ? 'No messages yet' : chat.message,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-
-      // Displays the time and unread message count.
       trailing: Column(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
             chat.time,
-            style: const TextStyle(
-              fontSize: 12,
-              color: Colors.grey,
-            ),
+            style: const TextStyle(fontSize: 12, color: Colors.grey),
           ),
-
-          // Displays the counter only when messages are unread.
           if (chat.unreadCount > 0)
             Padding(
               padding: const EdgeInsets.only(top: 5),
@@ -167,61 +232,49 @@ class _ChatPageState extends State<ChatPage> {
             ),
         ],
       ),
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => ConversationPage(
-            contactName: chat.name,
+      onTap: () async {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => ConversationPage(
+              conversationId: chat.id,
+              contactName: chat.name,
+            ),
           ),
-        ),
-      ),
+        );
+        _loadChats();
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    // Gets the conversations matching the search.
     final filteredChats = _filteredChats;
 
     return Scaffold(
-      // Top application bar.
       appBar: AppBar(
         title: const Text(
           'Chats',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
-
-        // Actions displayed on the right side.
         actions: [
           IconButton(
-            onPressed: () {},
-            icon: const Icon(Icons.search),
-          ),
-          IconButton(
-            onPressed: () {},
-            icon: const Icon(Icons.more_vert),
+            onPressed: _startChat,
+            icon: const Icon(Icons.person_add),
           ),
         ],
       ),
-
-      // Main content of the chat page.
       body: Column(
         children: [
-          // Search field.
           Padding(
             padding: const EdgeInsets.all(16),
             child: TextField(
               controller: _searchController,
-
-              // Updates the search whenever the user types.
               onChanged: (value) {
                 setState(() {
                   _searchQuery = value;
                 });
               },
-
               decoration: InputDecoration(
                 hintText: 'Search conversations...',
                 prefixIcon: const Icon(Icons.search),
@@ -234,41 +287,51 @@ class _ChatPageState extends State<ChatPage> {
               ),
             ),
           ),
-
-          // Displays the filtered conversations.
           Expanded(
-            child: filteredChats.isEmpty
-                ? const Center(
-                    child: Text(
-                      'No conversations found.',
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                  )
-                : ListView.builder(
-                    itemCount: filteredChats.length,
-                    itemBuilder: (context, index) {
-                      return _buildChatItem(
-                        filteredChats[index],
-                      );
-                    },
-                  ),
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                    ? Center(child: Text(_error!))
+                    : RefreshIndicator(
+                        onRefresh: _loadChats,
+                        child: filteredChats.isEmpty
+                            ? ListView(
+                                children: const [
+                                  SizedBox(height: 80),
+                                  Center(
+                                    child: Text(
+                                      'No conversations found.',
+                                      style: TextStyle(color: Colors.grey),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : ListView.builder(
+                                itemCount: filteredChats.length,
+                                itemBuilder: (context, index) {
+                                  return _buildChatItem(filteredChats[index]);
+                                },
+                              ),
+                      ),
           ),
         ],
       ),
     );
   }
 
-  // Releases the search controller when the page is closed.
   @override
   void dispose() {
+    ChatSocket.instance.removeMessageListener(_onIncoming);
+    ChatSocket.instance.removePresenceListener(_onPresence);
     _searchController.dispose();
     super.dispose();
   }
 }
 
-// Represents one conversation.
 class _Chat {
   const _Chat({
+    required this.id,
+    required this.contactId,
     required this.name,
     required this.message,
     required this.time,
@@ -276,14 +339,51 @@ class _Chat {
     required this.isOnline,
   });
 
-  // Contact information.
+  factory _Chat.fromJson(Map<String, dynamic> json) {
+    return _Chat(
+      id: json['id'] as String,
+      contactId: json['contactId'] as String,
+      name: json['contactName'] as String? ?? '',
+      message: json['lastMessage'] as String? ?? '',
+      time: _formatTime(json['lastMessageAt'] as String?),
+      unreadCount: json['unreadCount'] as int? ?? 0,
+      isOnline: json['isOnline'] == true,
+    );
+  }
+
+  final String id;
+  final String contactId;
   final String name;
   final String message;
   final String time;
-
-  // Number of unread messages.
   final int unreadCount;
-
-  // Contact connection status.
   final bool isOnline;
+
+  _Chat copyWith({bool? isOnline}) {
+    return _Chat(
+      id: id,
+      contactId: contactId,
+      name: name,
+      message: message,
+      time: time,
+      unreadCount: unreadCount,
+      isOnline: isOnline ?? this.isOnline,
+    );
+  }
+}
+
+String _formatTime(String? iso) {
+  if (iso == null || iso.isEmpty) {
+    return '';
+  }
+  final date = DateTime.parse(iso).toLocal();
+  final now = DateTime.now();
+  final sameDay =
+      date.year == now.year && date.month == now.month && date.day == now.day;
+  if (sameDay) {
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+    return '$hour:$minute';
+  }
+  return '${date.day}/${date.month}';
 }

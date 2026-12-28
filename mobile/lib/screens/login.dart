@@ -1,9 +1,66 @@
 import 'package:flutter/material.dart';
-import 'Register.dart';
-import 'Home.dart';
 
-class LoginScreen extends StatelessWidget {
+import '../services/api.dart';
+import '../services/chat_socket.dart';
+import '../services/session.dart';
+import 'Home.dart';
+import 'Register.dart';
+
+class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final _matriculeController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _matriculeController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _login() async {
+    setState(() => _busy = true);
+    try {
+      final data = await Api.post('/auth/login', {
+        'matricule': _matriculeController.text.trim(),
+        'password': _passwordController.text,
+      }, auth: false);
+      await Session.save(
+        token: data['token'] as String,
+        user: Map<String, dynamic>.from(data['user'] as Map),
+      );
+      ChatSocket.instance.connect();
+      if (!mounted) {
+        return;
+      }
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+      );
+    } on ApiException catch (error) {
+      _showError(error.message);
+    } catch (_) {
+      _showError('Cannot reach the messaging server');
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  void _showError(String message) {
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,33 +86,31 @@ class LoginScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 20),
-                const TextField(
-                  decoration: InputDecoration(
-                    labelText: 'Email or Matricule',
+                TextField(
+                  controller: _matriculeController,
+                  decoration: const InputDecoration(
+                    labelText: 'Matricule',
                     prefixIcon: Icon(Icons.person),
                     border: OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 16),
-                const TextField(
+                TextField(
+                  controller: _passwordController,
                   obscureText: true,
-                  decoration: InputDecoration(
+                  decoration: const InputDecoration(
                     labelText: 'Password',
                     prefixIcon: Icon(Icons.lock),
                     border: OutlineInputBorder(),
                   ),
+                  onSubmitted: (_) => _busy ? null : _login(),
                 ),
                 const SizedBox(height: 24),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    onPressed: () {
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(builder: (context) => const HomeScreen()),
-                      );
-                    },
-                    child: const Text('Login'),
+                    onPressed: _busy ? null : _login,
+                    child: Text(_busy ? 'Signing in...' : 'Login'),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -63,14 +118,15 @@ class LoginScreen extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     const Text("Don't have an account?"),
-                    TextButton(onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (context) => const Register()
-                        ),
-                      );
-                    }, 
-                    child: const Text('Sign Up')),
+                    TextButton(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (context) => const Register()),
+                        );
+                      },
+                      child: const Text('Sign Up'),
+                    ),
                   ],
                 ),
               ],
